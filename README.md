@@ -54,28 +54,50 @@ Save the job first: its name is the base for everything written next to it.
 The `.txt` files are job sources. Compile them on the stepper's own workstation with
 `pas_recipe_import` before the stepper can use them.
 
-## Known issues in this version
+## Fixed 2026-12-01
 
-Found while using it on a PAS5500. Check your job files for these, or edit the job on the tool:
+These were found while using the generator on a PAS5500. They are fixed here the same way as in
+a Java port of this generator (not public), and the job files now match that port's byte for
+byte (see Testing). If you made jobs with an earlier version, check them for these:
 
-1. **Cell settings are ignored.** The job file always gets the defaults (22 mm cells, 3 mm edge
-   exclusion, 2x2 dies, minimum 1, ...), whatever the Cell tab says. Die stepping always uses a
-   22 mm grid.
-2. **Layer 0 (the alignment marks) always uses conventional NA 0.57, sigma 0 / 0.5**, whatever
-   the other layers use. The stepper can reject that with a sigma range error. Setting
-   illumination to *Default* (the stepper's own setting) on every layer avoids this, but layer 0
-   must still be changed on the tool.
-3. **Rotated jobs combine layer 0 in every rotation.** With "combine layer 0 with layer 1" on, each
-   aligned rotation job also exposes layer 0. It then asks for the mark reticle and does not
-   align. Only the first (unaligned) job should combine. Turn the combination off on the tool
-   for the aligned jobs.
-4. A strategy whose marks all use custom images (no generated PM mark) can crash generation.
-5. Strategy usage (A/N) and the per-layer leveling methods are saved but not written; the job
-   always gets `"A"` and `"D"`.
-6. The preview can place an image differently from the job file when the image's origin is not
-   at its centre, and it turns rotated fields about their own centre instead of the wafer centre.
-   Trust the job file.
-7. The separate marks job is unfinished: marks are stepped as plain placements.
+1. **Cell settings were ignored.** The job always got 22 mm cells, 3 mm edge exclusion, 2x2 dies,
+   minimum 1, whatever the Cell tab said, and die stepping always used a 22 mm grid. Now GENERAL
+   and the stepping use the Cell tab.
+2. **Layer 0 (the alignment marks) always used conventional NA 0.57, sigma 0 / 0.5**, which the
+   stepper can reject with a sigma range error. It now takes the illumination of the job's first
+   layer.
+3. **Rotated jobs combined layer 0 in every rotation.** With "combine layer 0 with layer 1" on,
+   each aligned rotation job also asked for the mark reticle, exposed layer 0 and did not align.
+   Now only an unaligned job combines.
+4. **A strategy whose marks all use custom images crashed** generation ("PM image not
+   initialised"). Layer 0's PM image is now made whenever a job needs it.
+5. **Strategy usage (A/N) and the per-layer leveling methods** were saved but never written. They
+   now reach the job.
+6. **Where a placed image lands.** A pattern point puts the image's origin on the wafer, so the
+   image centre lands at `point - (origin - shift)`; the origin defaults to the shift. Before,
+   the job used `point - origin` with a default origin of (0, 0), its preview `point - origin +
+   shift`, and the dies check the bare point, so the three could disagree. Now all three use the
+   centre (the job's die and cell shift change for images with an explicit origin).
+7. **Rotated layers in the preview** now turn as a whole about the wafer centre, as the wafer does
+   on the stepper. Before, each field turned about its own placement point.
+8. **Mark correlation** reported a perfect mark as dTheta = +-0.02 when two angles scored the same:
+   angles are now exact and a tie goes to the smaller angle.
+
+## Known issues
+
+- The separate marks job is unfinished: marks are stepped as plain placements.
+- Very large masks (a reticle with billions of placed instances, such as a full lens) cannot be
+  flattened. Pick a sub-cell or set an area window on the mask.
+- Correlation of a pre-rotated mark can still report dTheta = -0.02 with score 0.98 where an
+  exact match is expected: the rasteriser fills every pixel an edge touches, so a turned
+  polygon's raster is never exact.
+
+## Testing
+
+`tests/compare_java.py` runs this generator and the Java port on the same jobs and diffs every job
+file; `tests/compare_gds.py` compares the preview GDS layer by layer. `tests/make_fixes_job.py`
+writes two jobs that exercise the fixes the example jobs do not. Both comparisons need the Java
+port checked out and built, so they are for its maintainer; see the scripts' headers.
 
 ## Illumination limits (PAS5500, annular)
 

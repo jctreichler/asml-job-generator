@@ -191,6 +191,35 @@ def _eval_pattern(code: str) -> list[dict] | str:
 
 
 # ── State serialization ────────────────────────────────────────────────────────
+def _masks_resolved(d: dict, job_path: str) -> None:
+    """Make each mask's relative gds_file absolute against the job file's folder, so a
+    job opens the same from any working directory."""
+    base = os.path.dirname(os.path.abspath(job_path))
+    for m in d.get('masks', []):
+        g = m.get('gds_file')
+        if g and not os.path.isabs(g):
+            m['gds_file'] = os.path.normpath(os.path.join(base, g))
+
+
+def _masks_relative(d: dict, job_path: str) -> dict:
+    """A copy of the serialised state with mask files under the job's folder written
+    relative to it, so a job and its masks can be moved together."""
+    base = os.path.dirname(os.path.abspath(job_path))
+    masks = []
+    for m in d.get('masks', []):
+        m = dict(m)
+        g = m.get('gds_file')
+        if g and os.path.isabs(g):
+            try:
+                rel = os.path.relpath(g, base)
+            except ValueError:          # another drive
+                rel = None
+            if rel is not None and not rel.startswith('..'):
+                m['gds_file'] = rel.replace(os.sep, '/')
+        masks.append(m)
+    return {**d, 'masks': masks}
+
+
 def _serialize_state(state: 'AppState') -> dict:
     return {
         'cell':             state.cell,
@@ -2285,6 +2314,13 @@ def _rect_intersects_wafer(cx: float, cy: float, size_x_mm: float, size_y_mm: fl
     return math.hypot(near_x, near_y) <= r_eff
 
 
+def _image_offset(img: dict) -> tuple:
+    """origin - shift of an image entry (mm): the image centre lands at the pattern
+    point minus this.  The origin defaults to the shift (fix 7)."""
+    sx, sy = img.get('shift_x', 0.0), img.get('shift_y', 0.0)
+    return img.get('origin_x', sx) - sx, img.get('origin_y', sy) - sy
+
+
 def _dies_compliant(cx: float, cy: float, size_x_mm: float, size_y_mm: float,
                      wafer_w: int, edge_excl: float, flat_edge: float,
                      dies_x: int, dies_y: int, min_dies: int) -> bool:
@@ -3858,8 +3894,9 @@ class GraphicsWindow(QMainWindow):
 
             shift_x_um  = image_d.get('shift_x',  0.0) * 1000.0
             shift_y_um  = image_d.get('shift_y',  0.0) * 1000.0
-            origin_x_um = image_d.get('origin_x', 0.0) * 1000.0
-            origin_y_um = image_d.get('origin_y', 0.0) * 1000.0
+            # fix 7: the origin defaults to the shift, as in the job
+            origin_x_um = image_d.get('origin_x', image_d.get('shift_x', 0.0)) * 1000.0
+            origin_y_um = image_d.get('origin_y', image_d.get('shift_y', 0.0)) * 1000.0
             size_x_um   = image_d.get('size_x',   0.0) * 1000.0
             size_y_um   = image_d.get('size_y',   0.0) * 1000.0
             img_x0 = shift_x_um - size_x_um / 2.0
@@ -3980,28 +4017,29 @@ class GraphicsWindow(QMainWindow):
                 for pt in pat_pts:
                     px = pt['x'] * 1000.0
                     py = pt['y'] * 1000.0
-                    trans = Affine2D().rotate_deg(rotation).translate(px, py) + ax.transData
+                    # fix 8: the layer turns about the wafer centre
+                    trans = Affine2D().translate(px, py).rotate_deg(rotation) + ax.transData
                     ax.imshow(rgba, extent=local_extent, origin='upper',
                               transform=trans, zorder=3)
                 total_rendered += 1
 
             if field_polys is not None:
-                # Mask polygons are in GDS coords centred at image shift.
-                # Subtracting origin*1000 puts the image origin at (0,0) so the
-                # layer rotation pivots about the die control point, then the
-                # pattern point pt*1000 translates the rotated field into place —
-                # (shift + pt - origin)*1000, matching ASML.
+                # Mask polygons are in GDS coords centred at image shift.  The
+                # pattern point puts the image origin on the wafer, so the field
+                # lands at (local - origin + pt)*1000, and the layer's rotation
+                # turns the wafer about its centre (fixes 7 and 8, matching the
+                # job: the image centre is the stepper position R(pt - origin + shift)).
                 transformed = []
                 for pt in pat_pts:
                     px = pt['x'] * 1000.0
                     py = pt['y'] * 1000.0
                     for pts in field_polys:
                         pts = np.asarray(pts, dtype=float)
-                        u   = pts[:, 0] - origin_x_um
-                        v   = pts[:, 1] - origin_y_um
+                        u   = pts[:, 0] - origin_x_um + px
+                        v   = pts[:, 1] - origin_y_um + py
                         transformed.append(np.column_stack([
-                            u * cos_a - v * sin_a + px,
-                            u * sin_a + v * cos_a + py,
+                            u * cos_a - v * sin_a,
+                            u * sin_a + v * cos_a,
                         ]))
                 if transformed:
                     coll = PolyCollection(transformed, facecolors=color,
@@ -4019,8 +4057,8 @@ class GraphicsWindow(QMainWindow):
                 for pt in pat_pts:
                     px = pt['x'] * 1000.0
                     py = pt['y'] * 1000.0
-                    ox = -origin_x_um
-                    oy = -origin_y_um
+                    ox = px - origin_x_um
+                    oy = py - origin_y_um
                     corners = np.array([
                         [img_x0 + ox, img_y0 + oy],
                         [img_x1 + ox, img_y0 + oy],
@@ -4028,11 +4066,13 @@ class GraphicsWindow(QMainWindow):
                         [img_x0 + ox, img_y1 + oy],
                     ])
                     rects.append(np.column_stack([
-                        corners[:, 0] * cos_a - corners[:, 1] * sin_a + px,
-                        corners[:, 0] * sin_a + corners[:, 1] * cos_a + py,
+                        corners[:, 0] * cos_a - corners[:, 1] * sin_a,
+                        corners[:, 0] * sin_a + corners[:, 1] * cos_a,
                     ]))
                     if label:
-                        ax.text(px, py, label, ha='center', va='center',
+                        lx, ly = shift_x_um + ox, shift_y_um + oy     # the image centre
+                        ax.text(lx * cos_a - ly * sin_a, lx * sin_a + ly * cos_a,
+                                label, ha='center', va='center',
                                 fontsize=6, color='#dddddd', zorder=4,
                                 clip_on=True)
                 coll = PolyCollection(rects, facecolors=color, edgecolors=color,
@@ -4629,6 +4669,7 @@ class MainWindow(QMainWindow):
         try:
             with open(path, 'r', encoding='utf-8') as fh:
                 d = json.load(fh)
+            _masks_resolved(d, path)
             self._state.__dict__.update(_deserialize_state(d).__dict__)
             self._current_file = path
             self._update_title()
@@ -4656,7 +4697,7 @@ class MainWindow(QMainWindow):
     def _write_file(self, path: str) -> bool:
         try:
             with open(path, 'w', encoding='utf-8') as fh:
-                json.dump(_serialize_state(self._state), fh, indent=2)
+                json.dump(_masks_relative(_serialize_state(self._state), path), fh, indent=2)
             self._status.setText(f'Saved → {path}')
             return True
         except Exception as exc:
@@ -4699,8 +4740,10 @@ class MainWindow(QMainWindow):
         out = []
         for img in self._state.images:
             sx, sy = img['size_x'], img['size_y']
+            ox, oy = _image_offset(img)
             for pt in self._state.patterns.get(img['id'], []):
-                if not _dies_compliant(pt['x'], pt['y'], sx, sy, wafer_w, edge_excl,
+                # fix 7: the rule applies where the image centre lands, not at the point
+                if not _dies_compliant(pt['x'] - ox, pt['y'] - oy, sx, sy, wafer_w, edge_excl,
                                         flat_edge, dies_x, dies_y, min_dies):
                     out.append((img['id'], pt['x'], pt['y']))
         return out
@@ -4723,11 +4766,16 @@ class MainWindow(QMainWindow):
         img_by_id = {i['id']: i for i in self._state.images}
 
         r_eff = WAFER_SIZES[wafer_w] / 2 - edge_excl
+
+        def centre(iid, x, y):
+            ox, oy = _image_offset(img_by_id[iid])
+            return x - ox, y - oy
+
         listing = '\n'.join(
-            f'  {iid}  ({x:.3f}, {y:.3f}) mm — {math.hypot(x, y):.3f}mm from '
-            f'center, {math.hypot(x, y) - r_eff:.3f}mm past the {r_eff:.3f}mm '
+            f'  {iid}  centred at ({cx:.3f}, {cy:.3f}) mm — {math.hypot(cx, cy):.3f}mm from '
+            f'center, {math.hypot(cx, cy) - r_eff:.3f}mm past the {r_eff:.3f}mm '
             f'effective radius'
-            for iid, x, y in violations[:20])
+            for iid, x, y in violations[:20] for cx, cy in [centre(iid, x, y)])
         if len(violations) > 20:
             listing += f'\n  … and {len(violations) - 20} more'
         box = QMessageBox(self)
@@ -4751,9 +4799,10 @@ class MainWindow(QMainWindow):
         if clicked is move_btn:
             for iid, x, y in violations:
                 img = img_by_id[iid]
+                ox, oy = _image_offset(img)
                 moved = _move_inward_to_compliant(
-                    x, y, img['size_x'], img['size_y'], wafer_w, edge_excl, flat_edge,
-                    dies_x, dies_y, min_dies)
+                    x - ox, y - oy, img['size_x'], img['size_y'], wafer_w, edge_excl,
+                    flat_edge, dies_x, dies_y, min_dies)
                 if moved is None:
                     QMessageBox.critical(self, 'Cannot comply',
                         f"Image '{iid}': even the wafer center doesn't satisfy the "
@@ -4762,7 +4811,7 @@ class MainWindow(QMainWindow):
                     return False
                 for pt in self._state.patterns.get(iid, []):
                     if (pt['x'], pt['y']) == (x, y):
-                        pt['x'], pt['y'] = moved
+                        pt['x'], pt['y'] = moved[0] + ox, moved[1] + oy
                         break
             self._on_state_changed()
             return True
@@ -4770,8 +4819,9 @@ class MainWindow(QMainWindow):
         if clicked is adjust_btn:
             def _all_pass(md: int) -> bool:
                 return all(
-                    _dies_compliant(x, y, img_by_id[iid]['size_x'], img_by_id[iid]['size_y'],
-                                     wafer_w, edge_excl, flat_edge, dies_x, dies_y, md)
+                    _dies_compliant(*centre(iid, x, y), img_by_id[iid]['size_x'],
+                                    img_by_id[iid]['size_y'], wafer_w, edge_excl, flat_edge,
+                                    dies_x, dies_y, md)
                     for iid, x, y in violations)
             # min_dies is strictly more permissive as it decreases (min_dies == 0
             # is looser still, via the rect-intersect special case) — walk down
@@ -4986,6 +5036,11 @@ class MainWindow(QMainWindow):
                 raise ValueError(f"Exposure: image '{e0['image_id']}' not found")
             lyr = Layer(lid, Expo(img, e0['dose'], e0['focus']),
                         align, illume, lyr_d.get('rotation', 0.0))
+            # fixes 5 and 6: the binding's usage and the layer's leveling reach the job
+            lyr.strategy_usage = proc.get('strategy_usage', 'A')
+            lyr.level_z  = proc.get('level_z', 'D')
+            lyr.level_rx = proc.get('level_rx', 'D')
+            lyr.level_ry = proc.get('level_ry', 'D')
             for e in expos_for_layer[1:]:
                 img2 = img_objs.get(e['image_id'])
                 if img2 is None:
@@ -4995,7 +5050,17 @@ class MainWindow(QMainWindow):
 
         # ── Wafer ───────────────────────────────────────────────────────────────
         wafer   = Wafer()
-        wafer.w = s.cell.get('wafer_w', FOUR_INCH)
+        c = s.cell
+        wafer.w = c.get('wafer_w', FOUR_INCH)
+        # fix 1: GENERAL and die stepping use the Cell tab's settings
+        wafer.set_cell(cell_x=c.get('cell_x', 22.0), cell_y=c.get('cell_y', 22.0),
+                       round_edge=c.get('round_edge', 2.0), flat_edge=c.get('flat_edge', 0.0),
+                       edge_exclusion=c.get('edge_excl', 3.0), cover_mode=c.get('cover_mode', 'W'),
+                       number_dies=(c.get('dies_x', 1), c.get('dies_y', 1)),
+                       min_dies=c.get('min_dies', 0),
+                       placement_mode=c.get('placement_mode', 'O'),
+                       prealign_method=c.get('prealign_method', 'STANDARD'))
+        wafer.pm_reticle = (c.get('pm_reticle') or '').upper() or None
         if s.cell.get('combine_zero_first', False):
             wafer.set_zero_one_combined()
         # rotated-marks job set turns itself on when a rotated layer aligns;

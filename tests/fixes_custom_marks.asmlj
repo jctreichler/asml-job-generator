@@ -1,0 +1,308 @@
+{
+ "cell": {
+  "wafer_w": 1,
+  "cell_x": 20.0,
+  "cell_y": 25.0,
+  "round_edge": 2.0,
+  "flat_edge": 0.0,
+  "edge_excl": 1.5,
+  "cover_mode": "W",
+  "placement_mode": "O",
+  "prealign_method": "STANDARD",
+  "combine_zero_first": false,
+  "output_name": "output",
+  "pm_reticle": "mypm*",
+  "rotated_marks": false,
+  "rotated_marks_sign": -1,
+  "dies_x": 1,
+  "dies_y": 2,
+  "min_dies": 1
+ },
+ "masks": [
+  {
+   "id": "shan",
+   "bar_code": "cnf*",
+   "gds_file": "",
+   "cell_name": "mask",
+   "sel_layers": null
+  }
+ ],
+ "images": [
+  {
+   "id": "gridlabel",
+   "mask_id": "shan",
+   "size_x": 10,
+   "size_y": 10,
+   "shift_x": -6,
+   "shift_y": 6
+  },
+  {
+   "id": "dielabel",
+   "mask_id": "shan",
+   "size_x": 10,
+   "size_y": 10,
+   "shift_x": 6,
+   "shift_y": -6
+  },
+  {
+   "id": "piece1",
+   "mask_id": "shan",
+   "size_x": 0.5,
+   "size_y": 0.5,
+   "shift_x": -8,
+   "shift_y": -8
+  },
+  {
+   "id": "pads",
+   "mask_id": "shan",
+   "size_x": 0.8,
+   "size_y": 1,
+   "shift_x": -6,
+   "shift_y": -6,
+   "origin_x": -5.5,
+   "origin_y": -6.5
+  },
+  {
+   "id": "lead1",
+   "mask_id": "shan",
+   "size_x": 0.6,
+   "size_y": 0.8,
+   "shift_x": -1,
+   "shift_y": -2
+  },
+  {
+   "id": "lead2",
+   "mask_id": "shan",
+   "size_x": 0.6,
+   "size_y": 0.8,
+   "shift_x": -1,
+   "shift_y": -4
+  }
+ ],
+ "layers": [
+  {
+   "id": "1",
+   "rotation": 0.0,
+   "na": 0.57,
+   "sigma_in": 0.4,
+   "sigma_out": 0.7,
+   "illume": "Annular"
+  },
+  {
+   "id": "2",
+   "rotation": 0.0,
+   "na": 0.6,
+   "sigma_in": 0.3,
+   "sigma_out": 0.7,
+   "illume": "Annular"
+  },
+  {
+   "id": "3",
+   "rotation": 0.0,
+   "na": 0.57,
+   "sigma_in": 0.0,
+   "sigma_out": 0.5,
+   "illume": "Default"
+  },
+  {
+   "id": "4",
+   "rotation": 0.0,
+   "na": 0.48,
+   "sigma_in": 0.55,
+   "sigma_out": 0.85,
+   "illume": "Quadrupole"
+  }
+ ],
+ "marks": [
+  {
+   "id": "C1",
+   "image_id": "piece1",
+   "x": -30,
+   "y": 5
+  },
+  {
+   "id": "C2",
+   "image_id": "piece1",
+   "x": 30,
+   "y": 5
+  },
+  {
+   "id": "C3",
+   "image_id": "piece1",
+   "x": 5,
+   "y": -30
+  },
+  {
+   "id": "C4",
+   "image_id": "piece1",
+   "x": 5,
+   "y": 30
+  }
+ ],
+ "alignments": [
+  {
+   "name": "cust",
+   "required": 4,
+   "mark_ids": [
+    "C1",
+    "C2",
+    "C3",
+    "C4"
+   ]
+  }
+ ],
+ "exposures": [
+  {
+   "layer_id": "1",
+   "image_id": "gridlabel",
+   "dose": 20.0,
+   "focus": 0.0
+  },
+  {
+   "layer_id": "1",
+   "image_id": "dielabel",
+   "dose": 20.0,
+   "focus": 0.0
+  },
+  {
+   "layer_id": "2",
+   "image_id": "pads",
+   "dose": 25.0,
+   "focus": 0.05
+  },
+  {
+   "layer_id": "2",
+   "image_id": "lead1",
+   "dose": 20.0,
+   "focus": 0.0
+  },
+  {
+   "layer_id": "3",
+   "image_id": "lead2",
+   "dose": 20.0,
+   "focus": 0.0
+  },
+  {
+   "layer_id": "4",
+   "image_id": "piece1",
+   "dose": 20.0,
+   "focus": 0.0
+  }
+ ],
+ "pattern_mode": {},
+ "pattern_manual": {},
+ "pattern_code": {},
+ "patterns": {
+  "gridlabel": [
+   {
+    "x": -10.0,
+    "y": -10.0
+   },
+   {
+    "x": -10.0,
+    "y": 0.0
+   },
+   {
+    "x": -10.0,
+    "y": 10.0
+   },
+   {
+    "x": 0.0,
+    "y": -10.0
+   },
+   {
+    "x": 0.0,
+    "y": 0.0
+   },
+   {
+    "x": 0.0,
+    "y": 10.0
+   },
+   {
+    "x": 10.0,
+    "y": -10.0
+   },
+   {
+    "x": 10.0,
+    "y": 0.0
+   },
+   {
+    "x": 10.0,
+    "y": 10.0
+   }
+  ],
+  "dielabel": [
+   {
+    "x": -10.01,
+    "y": -10.01
+   },
+   {
+    "x": -10.01,
+    "y": 0.0
+   },
+   {
+    "x": -10.01,
+    "y": 10.01
+   },
+   {
+    "x": 0.0,
+    "y": -10.01
+   },
+   {
+    "x": 0.0,
+    "y": 0.0
+   },
+   {
+    "x": 0.0,
+    "y": 10.01
+   },
+   {
+    "x": 10.01,
+    "y": -10.01
+   },
+   {
+    "x": 10.01,
+    "y": 0.0
+   },
+   {
+    "x": 10.01,
+    "y": 10.01
+   }
+  ],
+  "piece1": [
+   {
+    "x": 10.0,
+    "y": 10.0
+   }
+  ],
+  "pads": [
+   {
+    "x": 10.0,
+    "y": 10.0
+   }
+  ],
+  "lead1": [
+   {
+    "x": 10.0,
+    "y": 10.0
+   }
+  ],
+  "lead2": [
+   {
+    "x": 10.0,
+    "y": 10.0
+   }
+  ]
+ },
+ "layer_process": {
+  "2": {
+   "strategy_id": "cust"
+  },
+  "3": {
+   "strategy_id": "cust"
+  }
+ },
+ "pattern_grid": {},
+ "pattern_csv_file": {},
+ "pattern_step": {}
+}

@@ -476,9 +476,21 @@ class Image:
         self.size  = size
         self.shift = shift
         self.pat: Optional[Distrib] = None
-        # origin is the pivot/reference point for pattern placement (wafer mm).
-        # Defaults to (0, 0) so existing callers are unaffected.
-        self._zero = origin if origin is not None else Point(0.0, 0.0)
+        # origin is the point of the image that a pattern point puts on the wafer
+        # (mm, mask frame at wafer scale), so the image centre lands at
+        # p - (origin - shift).  Defaults to the shift: the centre lands on p.
+        # (Before fix 7 the default was (0, 0) and the job placed the centre at
+        # p - origin, so the job and its own preview disagreed by the shift.)
+        self._zero = origin if origin is not None else Point(shift.x, shift.y)
+
+    def offset(self) -> Point:
+        """origin - shift: how far the image centre lands from a pattern point, negated."""
+        return Point(self._zero.x - self.shift.x, self._zero.y - self.shift.y)
+
+    def centre_at(self, p: Point) -> Point:
+        """Where the image centre lands on the wafer for pattern point p (mm)."""
+        o = self.offset()
+        return Point(p.x - o.x, p.y - o.y)
 
     def set_pattern(self, pattern: Distrib):
         self.pat = pattern
@@ -636,9 +648,10 @@ class Expo:
         self.focus = focus
 
     @staticmethod
-    def pm() -> "Expo":
-        assert _pm_image is not None, "PM image not initialised; call Alignment.default4() first"
-        return Expo(_pm_image, 20.0, 0.0)
+    def pm(pm_image: "Image" = None) -> "Expo":
+        """Layer 0's exposure of the PM marks.  The image is built on demand
+        (fix 2: before, it existed only if some strategy used a generated PM mark)."""
+        return Expo(pm_image or get_pm_image(), 20.0, 0.0)
 
     def __str__(self):
         return f"Expo {self.dose} , {self.focus}"
@@ -656,6 +669,11 @@ class Layer:
         self.illume    = illume    if illume    is not None else Illume.conventional()
         self.alignment = alignment if alignment is not None else Alignment.no_align()
         self.rotation  = rotation
+        # STRATEGY_USAGE of this layer's strategy binding ("A" active, "N" none)
+        # and LEVEL_METHOD_Z / _RX / _RY ("D"efault, "G"lobal, "L"ocal, "N"one).
+        # Fixes 5 and 6: before, the GUI saved these but the job always got A / D.
+        self.strategy_usage = "A"
+        self.level_z = self.level_rx = self.level_ry = "D"
         if expo is not None:
             self.expos.append(expo)
 
@@ -666,8 +684,12 @@ class Layer:
         self.alignment = alignment
 
     @staticmethod
-    def zero() -> "Layer":
-        return Layer("0", Expo.pm(), Alignment.no_align(), Illume.conventional())
+    def zero(pm_image: "Image" = None, illume: "Illume" = None) -> "Layer":
+        """Layer 0: the PM marks.  Fix 10: it takes the illumination of the job's
+        first layer (before, always conventional NA 0.57, sigma 0 / 0.5, which the
+        PAS5500 can reject with a sigma range error)."""
+        return Layer("0", Expo.pm(pm_image), Alignment.no_align(),
+                     illume if illume is not None else Illume.conventional())
 
     def layer_def_out(self, i: int) -> str:
         return LayerDefinitionSection(
@@ -680,7 +702,7 @@ class Layer:
         return StrategySelectionSection(
             layer_id=self.id,
             strategy_id=self.alignment.name,
-            strategy_usage=self.side,
+            strategy_usage=self.strategy_usage,
         ).render()
 
     def process_data_out(self) -> str:
@@ -728,6 +750,9 @@ class Layer:
                 numerical_aperture=na,
                 sigma_inner=sigin,
                 sigma_outer=sigout,
+                level_method_z=self.level_z,
+                level_method_rx=self.level_rx,
+                level_method_ry=self.level_ry,
             ).render()
             for expo in self.expos
         )
@@ -751,6 +776,32 @@ class Wafer:
         # direction) and has no effect unless the mode is on.
         self.rotated_marks_mode = False
         self.rotated_marks_sign = -1      # prealigner turn = sign * layer.rotation
+        # Cell settings, written to GENERAL and used for die stepping (fix 1: before,
+        # GENERAL always got these defaults and stepping always used CELL_SIZE).
+        self.cell_x = self.cell_y = CELL_SIZE / 1000.0     # mm
+        self.round_edge      = 2.0
+        self.flat_edge       = 0.0
+        self.edge_exclusion  = 3.0
+        self.cover_mode      = "W"
+        self.number_dies     = (2, 2)
+        self.min_dies        = 1
+        self.placement_mode  = "O"
+        self.prealign_method = "STANDARD"
+        self.pm_reticle: Optional[str] = None   # None: the COMBI plate
+
+    def set_cell(self, cell_x: float = 22.0, cell_y: float = 22.0, round_edge: float = 2.0,
+                 flat_edge: float = 0.0, edge_exclusion: float = 3.0, cover_mode: str = "W",
+                 number_dies: tuple = (2, 2), min_dies: int = 1, placement_mode: str = "O",
+                 prealign_method: str = "STANDARD"):
+        """The cell grid and wafer-coverage settings (lengths in mm)."""
+        self.cell_x, self.cell_y = float(cell_x), float(cell_y)
+        self.round_edge, self.flat_edge = float(round_edge), float(flat_edge)
+        self.edge_exclusion = float(edge_exclusion)
+        self.cover_mode = cover_mode
+        self.number_dies = (int(number_dies[0]), int(number_dies[1]))
+        self.min_dies = int(min_dies)
+        self.placement_mode = placement_mode
+        self.prealign_method = prealign_method
 
     def set_zero_one_combined(self):
         self.zero_one_combined = True
@@ -807,9 +858,10 @@ class Wafer:
                     marks.append(mark)
         job_layers = list(layers)
         if alignments:
-            if _pm_image and _pm_image.id not in seen_image:
-                images.insert(0, _pm_image)
-            job_layers = [Layer.zero()] + job_layers
+            pm = get_pm_image(self.pm_reticle)
+            if pm.id not in seen_image:
+                images.insert(0, pm)
+            job_layers = [Layer.zero(pm, layers[0].illume)] + job_layers
         return job_layers, images, alignments, marks
 
     def write_file(self, file_name: str, write_job: bool = True) -> gdstk.Library:
@@ -843,7 +895,7 @@ class Wafer:
             wafer_cell.add(poly)
         top_cell.add(gdstk.Reference(wafer_cell))
 
-        cell_size_mm  = CELL_SIZE / 1000.0
+        cell_size_mm  = (self.cell_x, self.cell_y)
 
         # GDS layer numbers must be unique across the whole preview GDS, since
         # every rotation group's job (and the marks job) draws into the same
@@ -883,7 +935,7 @@ class Wafer:
                   job_layers: List[Layer], images: List[Image],
                   alignments: List[Alignment], marks: List[Mark],
                   top_cell: gdstk.Cell,
-                  cell_size_mm: float, write_job: bool, start_li: int = 0,
+                  cell_size_mm: tuple, write_job: bool, start_li: int = 0,
                   field_cells: Optional[list] = None) -> int:
         """Render one ASML job (one wafer rotation) and its verification cells.
 
@@ -913,8 +965,20 @@ class Wafer:
         gen = GeneralSection(
             wfr_diameter=WAFER_SIZES[self.w],
             wfr_notch=(WAFER_SIZES[self.w] / 2 <= FLAT[self.w]),
+            cell_size=(self.cell_x, self.cell_y),
+            round_edge_clearance=self.round_edge,
+            flat_edge_clearance=self.flat_edge,
+            edge_exclusion=self.edge_exclusion,
+            cover_mode=self.cover_mode,
+            number_dies=self.number_dies,
+            min_number_dies=self.min_dies,
+            placement_mode=self.placement_mode,
+            prealign_method=self.prealign_method,
             wafer_rotation=angle,
-            combine_zero_first=self.zero_one_combined,
+            # Fix 9: only an unaligned job combines layer 0 with its first layer.  An
+            # aligned job (a rotated layer) aligns to the marks already on the wafer;
+            # combining made it ask for the mark plate, expose layer 0 and not align.
+            combine_zero_first=self.zero_one_combined and not alignments,
             mark_clear_out=False if alignments else None,
         )
         sb = [gen.render()]
@@ -1011,33 +1075,33 @@ class Wafer:
                         tc.add(ap)
 
                     for point in expo.image.pat.points:
-                        px   = point.x - expo.image._zero.x
-                        py   = point.y - expo.image._zero.y
-                        xdie = round(px / cell_size_mm)
-                        ydie = round(py / cell_size_mm)
+                        c = expo.image.centre_at(point)        # fix 7
+                        px, py = c.x, c.y
+                        xdie = round(px / cell_size_mm[0])
+                        ydie = round(py / cell_size_mm[1])
                         shift_pt = Point(
-                            px - xdie * cell_size_mm,
-                            py - ydie * cell_size_mm,
+                            px - xdie * cell_size_mm[0],
+                            py - ydie * cell_size_mm[1],
                         )
                         die_key = (xdie, ydie)
                         id_grid[die_key] = id_grid.get(die_key, 0) + 1
                         tsb.append(expo.image.instance_out(
                             shift_pt, id_grid[die_key], xdie, ydie
                         ))
-                        # Polygon coords in tc are centred at shift*1000.
-                        # The layer rotation must pivot about this die's
-                        # control point (the stepped field position), not the
-                        # mask-coordinate origin.  Rotate the field about the
-                        # image zero point, zero*1000 in tc coords, then land
-                        # that pivot on the control point point*1000, so every
-                        # die gets an identical rotated field, only translated:
-                        #   world = R(theta) . (local - zero*1000) + point*1000
-                        zx = expo.image._zero.x * 1000
-                        zy = expo.image._zero.y * 1000
+                        # Polygon coords in tc are in the mask frame (centred at
+                        # shift*1000).  The layer is placed as written and the
+                        # wafer is turned about its centre, so the whole layer
+                        # turns rigidly (fix 8):
+                        #   world = R(theta) . (local - zero*1000 + point*1000)
+                        # The image centre lands at R(theta)(p - origin + shift),
+                        # the stepper position the job writes, turned with the
+                        # wafer.  (Before, p stayed fixed on the wafer and only
+                        # the field turned about it.)
+                        qx = point.x * 1000 - expo.image._zero.x * 1000
+                        qy = point.y * 1000 - expo.image._zero.y * 1000
                         tl.add(gdstk.Reference(
                             tc,
-                            origin=(point.x * 1000 - (zx * cos_a - zy * sin_a),
-                                    point.y * 1000 - (zx * sin_a + zy * cos_a)),
+                            origin=(qx * cos_a - qy * sin_a, qx * sin_a + qy * cos_a),
                             rotation=angle_rad,
                         ))
                         if instances < id_grid[die_key]:
@@ -1101,7 +1165,7 @@ class Wafer:
         return out
 
     def _emit_marks_job(self, file_name: str, top_cell: gdstk.Cell,
-                        cell_size_mm: float, write_job: bool, start_li: int = 0) -> int:
+                        cell_size_mm: tuple, write_job: bool, start_li: int = 0) -> int:
         """One unaligned job (wafer flat) that exposes every alignment mark as
         plain geometry — the mark groups printed once up front.  The
         per-rotation lens jobs then run against these.
@@ -1524,17 +1588,24 @@ def correlate_mark(cand_image: "Image", loc: "Point", rotation_deg: float, *,
     best = _MarkFit(0.0, 0.0, 0.0, -1.0, tx, ty, ref_wpol, cand0, cand0)
 
     def _sweep(lo, hi, step):
+        # Fix 3: angles come from the index, so 0 is hit exactly (accumulating
+        # k += step gave ~1e-15), and a score equal to the best within 1e-9 goes
+        # to the smaller |angle| (binary rasters often score 0.02 deg the same as
+        # 0 up to rounding, and a perfect mark was reported as dTheta = +-0.02).
         nonlocal best
-        k = lo
-        while k <= hi + 1e-9:
+        i = 0
+        while lo + i * step <= hi + 1e-9:
+            k = lo + i * step
+            k = 0.0 if abs(k) < 1e-9 else k
+            i += 1
             polys = _rot_polys(cand0, k, pivot=(tx, ty))
             score, dxp, dyp = _ncc_peak(ref_ras, _raster(polys, tx, ty, n, px_um))
-            if score > best.score:
+            if score > best.score + 1e-9 or (abs(score - best.score) <= 1e-9
+                                             and abs(k) < abs(best.dtheta_deg)):
                 # _ncc_peak returns the lag that aligns cand onto ref; the mark's
                 # own placement error is the opposite sign.
-                best = _MarkFit(-dxp * px_um, -dyp * px_um, -k, score,
+                best = _MarkFit(-dxp * px_um, -dyp * px_um, -k if k else 0.0, score,
                                 tx, ty, ref_wpol, cand0, polys)
-            k += step
 
     _sweep(-coarse_deg, coarse_deg, coarse_step)
     _sweep(-best.dtheta_deg - coarse_step, -best.dtheta_deg + coarse_step, fine_step)

@@ -20,7 +20,7 @@
     {
       "id": "lens",
       "bar_code": "cnf*",
-      "gds_file": "/home/john/Python/ASMLens.gds",
+      "gds_file": "ASMLens.gds",
       "cell_name": "top",
       "sel_layers": [
         2
@@ -29,7 +29,7 @@
     {
       "id": "UTIL",
       "bar_code": "CNF*",
-      "gds_file": "/home/john/Python/UtilCopy.gds",
+      "gds_file": "UtilCopy.gds",
       "cell_name": "top",
       "sel_layers": [
         1
