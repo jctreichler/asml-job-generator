@@ -42,11 +42,11 @@ left to right:
 
 | Tab | What you set |
 |---|---|
-| Cell | Wafer size, cell size, edge clearances, coverage rules, combine layer 0 with layer 1 |
+| Cell | Wafer size, cell size, edge clearances, coverage rules |
 | Image | Masks (reticle GDS files) and the images on them: size and position on the reticle |
 | Pattern | Where each image is placed on the wafer: grid, manual points, CSV or a short Python expression |
 | Layer | Layers: rotation, NA, sigma, illumination |
-| Alignment | Alignment marks, the strategies that use them, and which layer aligns with which strategy |
+| Alignment | Combine zero + first layer; alignment marks, the strategies that use them, and which layer aligns with which strategy |
 | Process | Per layer: the exposures (image, dose, focus) and the leveling methods |
 
 **Show Graphics** draws the wafer and mask layouts as you edit.
@@ -77,7 +77,7 @@ byte (see Testing). If you made jobs with an earlier version, check them for the
 2. **Layer 0 (the alignment marks) always used conventional NA 0.57, sigma 0 / 0.5**, which the
    stepper can reject with a sigma range error. It now takes the illumination of the job's first
    layer.
-3. **Rotated jobs combined layer 0 in every rotation.** With "combine layer 0 with layer 1" on,
+3. **Rotated jobs combined layer 0 in every rotation.** With "Combine zero + first layer" on,
    each aligned rotation job also asked for the mark reticle, exposed layer 0 and did not align.
    Now only the job that holds the first layer combines, and combining with a rotated first
    layer is refused (layer 0 is unrotated).
