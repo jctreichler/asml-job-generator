@@ -34,6 +34,9 @@ for example) may ship its own Qt that PyQt6 cannot load.
 In VS Code, select the `.venv` interpreter (Python: Select Interpreter). The workspace settings
 make Code Runner use it instead of the file's `#!` line, which does not work on Windows.
 
+The [manual](docs/manual.md) explains every tab, the outputs, rotated layers, running the
+jobs on the stepper and writing a job as a script.
+
 Open `lens01c2R15.asmlj` (File > Open) to see a complete job. Then work through the tabs from
 left to right:
 
