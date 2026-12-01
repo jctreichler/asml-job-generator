@@ -229,10 +229,17 @@ Work top to bottom: marks, then strategies, then bindings.
 
 **Combine zero + first layer.** Exposes layer 0 (the marks) with the first layer, in one
 unaligned pass, for the first exposure on a bare wafer. The first layer then cannot be bound to
-a strategy (a binding is dropped, and the hint says which layer is affected). Only a job with
-no aligned layer combines: in a rotated set that is the 0 degree job. A job that also contains
-an aligned layer is written with `COMBINE_ZERO_FIRST "N"`, and layer 0 is exposed as a layer of
-its own.
+a strategy (a binding is dropped, and the hint says which layer is affected). Later layers in
+the same job can still align to the marks.
+
+- The first layer must be unrotated, since layer 0 is. With a rotated first layer the hint
+  says so and Generate refuses: turn the combination off, or reorder the layers.
+- In a rotated set, only the job that holds the first layer (the 0 degree job) combines. The
+  rotated jobs align to the marks already on the wafer and are written with
+  `COMBINE_ZERO_FIRST "N"`.
+- The marks can also be your own mark images exposed on the first layer, with no generated PM
+  at all. The example job does this: its 0 degree job exposes the lens and its mark images
+  together on layer 1.
 
 **Marks.** Each mark has an ID, a position on the wafer (mm), and an image:
 
@@ -445,6 +452,7 @@ You can write or edit `.asmlj` files with other tools; `patterns` is what the ge
 | Wafer view shows labelled boxes, not geometry | The GDS is still loading, or too dense to draw: the job is unaffected |
 | Batch Control: sigma inner/outer range error | Explicit NA or sigma outside the tool's limits: use Default, or values inside the table in section 7 |
 | An aligned rotated job asks for the COMBI reticle | It was made by a version before 2026-12-01, which combined layer 0 in every rotation: regenerate it |
+| "Cannot combine": layer 0 cannot be combined with a rotated layer | Combine zero + first layer is on and the first layer is rotated: turn it off, or make the first layer unrotated |
 | Correlate Marks: `no exposed mark @ (x, y)` | A rotated layer aligns to a mark, but nothing is exposed where the prealigner turn brings that mark: the mark is missing, or at the wrong position |
 | Correlate Marks: FAIL with dtheta near the layer's rotation | The mark is not pre-rotated |
 | GUI will not start on Windows | Use a python.org Python in a virtual environment (README) |

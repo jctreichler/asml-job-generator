@@ -862,7 +862,20 @@ class Wafer:
             job_layers = [Layer.zero(pm, layers[0].illume)] + job_layers
         return job_layers, images, alignments, marks
 
+    def combine_error(self) -> Optional[str]:
+        """Why zero + first cannot be combined, or None.  Layer 0 (the marks) is
+        unrotated, so it can only be exposed together with an unrotated first layer."""
+        if not self.zero_one_combined or not self.layers or not self.layers[0].rotation:
+            return None
+        first = self.layers[0]
+        return (f"Layer 0 (the marks) cannot be combined with layer {first.id}: layer 0 is "
+                f"unrotated and layer {first.id} is at {float(first.rotation)} deg. Turn off "
+                f"\"Combine zero + first layer\" or make the first layer unrotated.")
+
     def write_file(self, file_name: str, write_job: bool = True) -> gdstk.Library:
+        err = self.combine_error()
+        if err:
+            raise ValueError(err)
         self._suppress_combined_first_alignment()
         # Group layers by rotation angle; each unique angle → one job file
         rotation_groups: dict = {}
@@ -911,9 +924,12 @@ class Wafer:
             job_layers, images, alignments, marks = self._prepare_job(raw_layers)
             job_name = f"{file_name}_{angle:.1f}deg" if multi else file_name
             tag      = f"@{angle:.1f}" if multi else ""
+            # zero + first are exposed together only in the job that holds the first layer
+            combine = self.zero_one_combined and self.layers[0] in raw_layers
             li = self._emit_job(job_name, tag, angle, job_layers, images, alignments,
                            marks, top_cell, cell_size_mm, write_job, li,
-                           field_cells=field_cells if self.rotated_marks_mode else None)
+                           field_cells=field_cells if self.rotated_marks_mode else None,
+                           combine=combine)
 
         lib.add(top_cell, *top_cell.dependencies(True))
 
@@ -934,7 +950,7 @@ class Wafer:
                   alignments: List[Alignment], marks: List[Mark],
                   top_cell: gdstk.Cell,
                   cell_size_mm: tuple, write_job: bool, start_li: int = 0,
-                  field_cells: Optional[list] = None) -> int:
+                  field_cells: Optional[list] = None, combine: bool = False) -> int:
         """Render one ASML job (one wafer rotation) and its verification cells.
 
         If `field_cells` is given, each layer's field cell is appended to it
@@ -973,10 +989,11 @@ class Wafer:
             placement_mode=self.placement_mode,
             prealign_method=self.prealign_method,
             wafer_rotation=angle,
-            # Fix 9: only an unaligned job combines layer 0 with its first layer.  An
-            # aligned job (a rotated layer) aligns to the marks already on the wafer;
-            # combining made it ask for the mark plate, expose layer 0 and not align.
-            combine_zero_first=self.zero_one_combined and not alignments,
+            # Fix 9: only the job that holds the wafer's first layer combines it with
+            # layer 0 (aligned layers in that job or not).  A rotated job never holds it,
+            # since a combined first layer is unrotated; combining there made the
+            # stepper ask for the mark plate, expose layer 0 and not align.
+            combine_zero_first=combine,
             mark_clear_out=False if alignments else None,
         )
         sb = [gen.render()]
@@ -1203,8 +1220,10 @@ class Wafer:
             marks_layer.add_expo(Expo(cp, 20.0, 0.0))
             images.append(cp)
 
+        # the scaffold marks job keeps the old rule: unaligned, so it combines when set
         return self._emit_job(f"{file_name}_marks", "", 0.0, [marks_layer], images,
-                              [], [], top_cell, cell_size_mm, write_job, start_li)
+                              [], [], top_cell, cell_size_mm, write_job, start_li,
+                              combine=self.zero_one_combined)
 
     def _stepper_views(self, wafer_cell: gdstk.Cell, field_cells: list,
                        rotation_angles: list) -> list:
