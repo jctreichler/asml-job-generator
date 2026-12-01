@@ -14,17 +14,25 @@ preview GDS of the exposed wafer for checking the layout.
 
 ## Install
 
-Python 3.12 and:
+Python 3.12 or newer, in a virtual environment in the repo folder:
 
 ```
-python3.12 -m pip install PyQt6 matplotlib gdstk numpy pillow
+python3 -m venv .venv                   # Windows: py -3 -m venv .venv
+.venv/bin/pip install PyQt6 matplotlib gdstk numpy pillow
+                                        # Windows: .venv\Scripts\pip install ...
 ```
+
+On Windows, use the python.org Python (`py`): a Python bundled with another program (FreeCAD,
+for example) may ship its own Qt that PyQt6 cannot load.
 
 ## Run
 
 ```
-python3.12 asml18_gui.py
+.venv/bin/python asml18_gui.py          # Windows: .venv\Scripts\python asml18_gui.py
 ```
+
+In VS Code, select the `.venv` interpreter (Python: Select Interpreter). The workspace settings
+make Code Runner use it instead of the file's `#!` line, which does not work on Windows.
 
 Open `lens01c2R15.asmlj` (File > Open) to see a complete job. Then work through the tabs from
 left to right:

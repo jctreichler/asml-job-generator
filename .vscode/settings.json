@@ -2,5 +2,9 @@
   "python.defaultInterpreterPath": "/home/john/Python/venq/bin/python",
   "python.analysis.extraPaths": ["${workspaceFolder}"],
   "python.terminal.activateEnvironment": true,
-  "python-envs.defaultEnvManager": "ms-python.python:system"
+  "python-envs.defaultEnvManager": "ms-python.python:system",
+  "code-runner.respectShebang": false,
+  "code-runner.executorMap": {
+    "python": "$pythonPath -u"
+  }
 }
