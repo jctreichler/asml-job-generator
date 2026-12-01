@@ -8,7 +8,7 @@ preview GDS of the exposed wafer for checking the layout.
 | File | What |
 |---|---|
 | `asml18_gui.py` | The GUI (PyQt6). Start here. |
-| `asml18.py` | The backend: model, job-file writer, preview GDS, mark correlation |
+| `asml18.py` | The backend: model, job-file writer, preview GDS, mark correlation. Its `main()` shows how to write a job as a script; it reads a mask, `ExShanV2.gds`, that is not in this repo, so point it at your own |
 | `lens01c2R15.asmlj` | An example job (a lens exposed at 15° rotations) |
 | `ASMLens.gds`, `UtilCopy.gds` | The reticle layouts the example uses |
 
@@ -42,9 +42,9 @@ left to right:
 | Cell | Wafer size, cell size, edge clearances, coverage rules, combine layer 0 with layer 1 |
 | Image | Masks (reticle GDS files) and the images on them: size and position on the reticle |
 | Pattern | Where each image is placed on the wafer: grid, manual points, CSV or a short Python expression |
-| Layer | Layers: rotation, NA, sigma, illumination, and the exposures (image, dose, focus) |
-| Alignment | Alignment marks and the strategies that use them |
-| Process | Which strategy each layer aligns with, leveling methods |
+| Layer | Layers: rotation, NA, sigma, illumination |
+| Alignment | Alignment marks, the strategies that use them, and which layer aligns with which strategy |
+| Process | Per layer: the exposures (image, dose, focus) and the leveling methods |
 
 **Show Graphics** draws the wafer and mask layouts as you edit.
 
