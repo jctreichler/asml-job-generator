@@ -367,7 +367,8 @@ between.
 ## 13. On the stepper
 
 1. Copy the `.txt` job files to the stepper's workstation.
-2. Compile each one with `pas_recipe_import`:
+2. Compile each one. The repo's `solaris/` folder has **asmlimport**, which does this from any
+   folder (see the next section); or run `pas_recipe_import` yourself:
 
    ```
    pas_recipe_import <job text file> <job name>
@@ -383,6 +384,45 @@ between.
    focus, NA and sigma can be changed per image before the run.
 4. Check in Batch Control that the images listed are the job's own. We have seen a batch list
    images that were not in the job.
+
+### Compiling with asmlimport
+
+`pas_recipe_import` takes bare file names, reads the text from `~/user_data` and writes the job
+into `~/user_data/jobs`, and reports errors only in the ER log. `asmlimport` hides all of that:
+give it job texts from any folder and it compiles each one, puts the job beside its text (or in
+a folder you name), and prints one line per job, OK, SKIPPED or FAILED, with the importer's
+output and ER log lines for a failure. Nothing of yours in `~/user_data` is touched.
+
+It runs on the workstation as it is: a Bourne shell script, and a window written for its
+Java 1.3.1.
+
+**Build the bundle** (on a PC with JDK 8, the last that compiles for Java 1.3):
+
+```
+solaris/build.sh            # JDK8=/path/to/jdk1.8 if it is not in the default place
+```
+
+It writes `solaris/dist/asml-solaris.tar`. Copy that to the workstation and unpack it in your home
+folder (`cd ~; tar xf asml-solaris.tar`), which makes `~/asml-solaris`.
+
+**The command** (paths relative to where you are):
+
+```
+~/asml-solaris/asmlimport myjob.txt                 the job goes beside the text
+~/asml-solaris/asmlimport myjob_*deg.txt            a whole rotated set
+~/asml-solaris/asmlimport -s myjob.txt              and a copy in /scratch
+~/asml-solaris/asmlimport -o /scratch myjob.txt     into /scratch only
+~/asml-solaris/asmlimport -n other myjob.txt        name the compiled job "other"
+~/asml-solaris/asmlimport -f myjob.txt              replace a compiled job already there
+~/asml-solaris/asmlimport -v myjob.txt              show the importer's output for every job
+~/asml-solaris/asmlimport -e 40                     the last 40 lines of the ER log
+```
+
+**The window**: `~/asml-solaris/asmlimport-gui &`. Pick the job texts folder (left list) and
+the folder for compiled jobs (right list); both default to `/scratch`. Select texts and
+**Compile selected**. With one text selected, **Job name** renames the compiled job.
+
+`solaris/README.txt` has the details.
 
 ## 14. Writing a job as a script
 

@@ -11,6 +11,7 @@ preview GDS of the exposed wafer for checking the layout.
 | `asml18.py` | The backend: model, job-file writer, preview GDS, mark correlation. Run it on its own (`python asml18.py`) and its `main()` writes a job as a script, using `ASMLens.gds`: `example_script.txt` and `.gds` beside it |
 | `lens01c2R15.asmlj` | An example job (a lens exposed at 15° rotations) |
 | `ASMLens.gds`, `UtilCopy.gds` | The reticle layouts the example uses |
+| `solaris/` | `asmlimport`: compiles job texts on the PAS5500's Solaris workstation, from the command line or a small window (see `solaris/README.txt`) |
 
 ## Install
 
@@ -63,7 +64,8 @@ Save the job first: its name is the base for everything written next to it.
   alignment mark, and writes a montage `<name>_correlation.png`.
 
 The `.txt` files are job sources. Compile them on the stepper's own workstation with
-`pas_recipe_import` before the stepper can use them.
+`pas_recipe_import` before the stepper can use them. `solaris/` has a tool that makes that
+easier (manual, section 13).
 
 ## Fixed 2026-12-01
 

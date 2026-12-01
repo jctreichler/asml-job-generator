@@ -1,0 +1,163 @@
+#!/bin/sh
+# asmlimport - compile asml job texts into ASML binary jobs on the PAS5500 workstation.
+#
+#   asmlimport [-o dir] [-s] [-n name] [-f] [-v] text ...   compile each job text
+#   asmlimport -e [n]                                  last n (20) lines of ~/ER/ER_event_log
+#
+#   text     a job text file, relative to where you are or absolute, .txt optional
+#   -o dir   put the compiled jobs in dir (default: beside each text)
+#   -s       also copy them to /scratch, the folder the stepper reads jobs from
+#   -n name  name the compiled job (one text only; default: the text's name without .txt)
+#   -f       replace a compiled job that is already there
+#   -v       show pas_recipe_import's output and its ER log lines for every job
+#
+# One line per job: OK (and where it went), SKIPPED or FAILED. A job FAILS if a line
+# pas_recipe_import adds to ~/ER/ER_event_log has a non-zero status or says error/fail, or if
+# no compiled job appears ("ascii job creator ended, status 0" is the normal end); then its
+# output and ER lines are shown. Exit status 0 when every job succeeded, 1 otherwise, 2 for a
+# usage error.
+#
+# Behind the scenes: pas_recipe_import takes bare names only and works in ~/user_data, so each
+# text is copied to a temp name there, compiled from ~ as
+#   pas_recipe_import asmlimport_<pid>_<n>.txt <name>      (-> ~/user_data/jobs/<name>)
+# and the job copied to its folder. The temp files are deleted after each job (also on a
+# failure or Ctrl-C); a job of the same name already in ~/user_data/jobs is put back.
+#
+# Plain Bourne shell (Solaris 8 /bin/sh; the box has no bash, Tcl/Tk, dtksh or python):
+# no $(...), no local, no ${v#...}, no `!` before a command, no ${10}.
+# PAS_RECIPE_IMPORT and SCRATCH may be set to test it elsewhere.
+
+exec 2>&1
+PRI_SYS=/usr/asm/sys.2044/bin/sun/pas_recipe_import    # where it is on the PAS5500 box (Solaris 8)
+if [ -z "$PAS_RECIPE_IMPORT" ] && [ -x "$PRI_SYS" ]; then PAS_RECIPE_IMPORT=$PRI_SYS; fi
+PRI=${PAS_RECIPE_IMPORT:-pas_recipe_import}
+SCRATCH=${SCRATCH:-/scratch}
+IN=$HOME/user_data              # pas_recipe_import's own folders (staging only)
+OUT=$HOME/user_data/jobs
+ER=$HOME/ER/ER_event_log
+
+START=`pwd`                     # where the user is: relative paths are taken from here
+abspath() {
+    case "$1" in /*|[A-Za-z]:*) echo "$1" ;; *) echo "$START/$1" ;; esac    # C: only for tests on Windows
+}
+SELF=`abspath "$0"`
+
+usage() {
+    sed -n '3,12p' "$SELF" | sed 's/^# \{0,1\}//'
+    exit 2
+}
+
+erlines() {    # lines in the ER log now (0 if there is none)
+    if [ -f "$ER" ]; then wc -l < "$ER" | tr -d ' '; else echo 0; fi
+}
+
+copy=no; force=no; verbose=no; n=20; odir=; name=
+while [ $# -gt 0 ]; do
+    case "$1" in
+        -s) copy=yes ;;
+        -f) force=yes ;;
+        -v) verbose=yes ;;
+        -n) [ $# -gt 1 ] || usage
+            name=$2; shift
+            case "$name" in */*) echo "asmlimport: -n takes a job name, not a path (use -o for the folder)"; exit 2 ;; esac ;;
+        -o) [ $# -gt 1 ] || usage
+            odir=`abspath "$2"`; shift
+            [ -d "$odir" ] || { echo "asmlimport: no directory $odir"; exit 2; } ;;
+        -e) if [ -f "$ER" ]; then
+                case "$2" in [0-9]*) n=$2 ;; esac
+                tail -$n "$ER"
+            else
+                echo "no $ER"
+            fi
+            exit 0 ;;
+        -h|--help) usage ;;
+        -*) echo "asmlimport: unknown option $1"; usage ;;
+        *) break ;;
+    esac
+    shift
+done
+[ $# -gt 0 ] || usage
+if [ -n "$name" ] && [ $# -gt 1 ]; then echo "asmlimport: -n names one job; $# texts given"; exit 2; fi
+if [ $copy = yes ] && [ ! -d "$SCRATCH" ]; then echo "asmlimport: no $SCRATCH"; exit 2; fi
+[ -d "$OUT" ] || mkdir -p "$OUT" || { echo "asmlimport: cannot make $OUT"; exit 1; }
+
+LOG=/tmp/asmlimport.$$          # pas_recipe_import's output for the job being compiled
+stext=; made=; saved=           # this job's temp files, for cleanjob
+
+cleanjob() {   # remove this job's temp files; put back a job that was set aside
+    [ -n "$stext" ] && rm -f "$stext"
+    [ -n "$made" ] && rm -f "$made"
+    if [ -n "$saved" ] && [ -f "$saved" ]; then mv "$saved" "$OUT/$j"; fi
+    stext=; made=; saved=
+}
+trap 'cleanjob; rm -f "$LOG"; echo "asmlimport: stopped"; exit 1' 1 2 15
+
+bad=0; done_=0
+for a in "$@"; do
+    done_=`expr $done_ + 1`
+    p=`abspath "$a"`
+    if [ -f "$p" ]; then src=$p
+    elif [ -f "$p.txt" ]; then src=$p.txt
+    else
+        echo "FAILED  $a: no such file"
+        bad=`expr $bad + 1`; continue
+    fi
+    b=`basename "$src" .txt`; t=`basename "$b" .TXT`     # the text's name
+    j=${name:-$t}                                        # the job's name
+    if [ -n "$odir" ]; then dir=$odir; else dir=`dirname "$src"`; fi
+    dests=$dir
+    if [ $copy = yes ] && [ "$SCRATCH" != "$dir" ]; then dests="$dests $SCRATCH"; fi
+    there=
+    for d in $dests; do
+        [ -f "$d/$j" ] && there="$there $d/$j"
+    done
+    if [ -n "$there" ] && [ $force = no ]; then
+        echo "SKIPPED $j: already there:$there (-f replaces it)"
+        bad=`expr $bad + 1`; continue
+    fi
+    # staging under a name of our own, so nothing in ~/user_data is ever overwritten; the job
+    # keeps its real name (the importer may write it into the job), so a job of that name
+    # already in ~/user_data/jobs is set aside and put back afterwards
+    tag=asmlimport_$$_$done_
+    stext=$IN/$tag.txt
+    if cp "$src" "$stext"; then :; else
+        echo "FAILED  $j: cannot copy $src to $IN"; cleanjob
+        bad=`expr $bad + 1`; continue
+    fi
+    if [ -f "$OUT/$j" ]; then saved=$OUT/.$tag.saved; mv "$OUT/$j" "$saved"; fi
+    made=$OUT/$j
+    before=`erlines`
+    (cd "$HOME" && "$PRI" "$tag.txt" "$j") > "$LOG" 2>&1
+    # Bourne sh cannot see the importer's exit status through a subshell reliably, so success
+    # is judged by the compiled file and the ER log
+    after=`erlines`
+    ok=yes; new=; to=
+    if [ "$after" -gt "$before" ]; then
+        m=`expr $before + 1`
+        new=`sed -n "$m"',$p' "$ER" | tr -d '\r'`     # ',$p' quoted: $p must not expand
+        if echo "$new" | egrep -i 'status *[1-9-]|error|fail' > /dev/null; then ok=no; fi
+    fi
+    [ -s "$OUT/$j" ] || ok=no
+    if [ $ok = yes ]; then
+        to=
+        for d in $dests; do
+            if cp "$OUT/$j" "$d/$j" && cmp -s "$OUT/$j" "$d/$j"; then to="$to $d/$j"
+            else ok=no; echo "FAILED  $j: copy to $d/$j"; fi
+        done
+    fi
+    if [ $ok = yes ]; then
+        echo "OK      $j ->$to"
+    else
+        [ -n "$to" ] || echo "FAILED  $j ($src)"
+        [ -s "$OUT/$j" ] || echo "        no compiled job came out"
+    fi
+    if [ $ok = no ] || [ $verbose = yes ]; then
+        tr -d '\r' < "$LOG" | sed 's/^/        | /'
+        [ -n "$new" ] && echo "$new" | sed 's/^/        ER: /'
+    fi
+    [ $ok = yes ] || bad=`expr $bad + 1`
+    cleanjob
+done
+rm -f "$LOG"
+echo "$done_ job(s): `expr $done_ - $bad` ok, `expr $bad + 0` failed or skipped"
+[ $bad = 0 ]
