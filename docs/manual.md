@@ -142,7 +142,7 @@ marks inside the wafer radius less the larger of round edge clearance and edge e
 | Field | Meaning |
 |---|---|
 | Mask ID | Your name for it; images refer to it |
-| Bar Code | The reticle ID written to the job (upper-cased). On the PAS5500 it is a search pattern: `CNF*` matches any reticle whose ID starts with CNF, and the actual plate is chosen in Batch Control at run time |
+| Bar Code | The reticle ID written to the job (upper-cased). On the PAS5500 it is a search pattern: `CNF*` matches any reticle whose ID starts with CNF. The actual plate is chosen in Batch Control at run time, and its ID must match the pattern, so write either the plate's full ID or a pattern that covers it (`CNF*` for `CNFLENS1`) |
 | GDS File | **Browse...** for the file |
 | Cell Name | The cell that holds the mask layout; the list fills from the file |
 | Layer Selection | The GDS layers the reticle was made from. **All On / All Off**. Unticked layers are ignored |
@@ -368,8 +368,9 @@ between.
    `~/ER/ER_event_log`. Copy the compiled job to wherever the stepper reads jobs (on ours,
    `/scratch`).
 3. In **Batch Control**, load the job. Each image shows the job's reticle ID as its *Search ID*
-   (for example `CNF*`); choose the actual reticle there. Energy, focus, NA and sigma can be
-   changed per image before the run.
+   (for example `CNF*`); choose the actual reticle there. Its ID must match the Search ID, so a
+   plate the pattern does not cover cannot be chosen: fix the bar code and regenerate. Energy,
+   focus, NA and sigma can be changed per image before the run.
 4. Check in Batch Control that the images listed are the job's own. We have seen a batch list
    images that were not in the job.
 
