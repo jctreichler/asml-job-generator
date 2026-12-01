@@ -2314,20 +2314,6 @@ def _rect_intersects_wafer(cx: float, cy: float, size_x_mm: float, size_y_mm: fl
     return math.hypot(near_x, near_y) <= r_eff
 
 
-def _combine_error(state) -> 'str | None':
-    """Why zero + first cannot be combined, or None: layer 0 (the marks) is
-    unrotated, so the first layer (the first that exposes anything) must be too."""
-    if not state.cell.get('combine_zero_first', False):
-        return None
-    exposing = {e['layer_id'] for e in state.exposures}
-    first = next((l for l in state.layers if l['id'] in exposing), None)
-    if first is None or not first.get('rotation', 0.0):
-        return None
-    return (f"Layer 0 (the marks) cannot be combined with layer {first['id']}: layer 0 is "
-            f"unrotated and layer {first['id']} is at {float(first['rotation'])} deg. Turn off "
-            f'"Combine zero + first layer" (Alignment tab) or make the first layer unrotated.')
-
-
 def _image_offset(img: dict) -> tuple:
     """origin - shift of an image entry (mm): the image centre lands at the pattern
     point minus this.  The origin defaults to the shift (fix 7)."""
@@ -3238,10 +3224,8 @@ class AlignmentTab(QWidget):
         # loaded file with a stale binding is cleaned up too.
         self._drop_combined_first_binding()
         excl = self._combined_first_lid()
-        err = _combine_error(self._state)
         self._combine_hint.setText(
-            '— not possible: the first layer is rotated' if err
-            else f'— layer "{excl}" exposed with layer 0, not aligned' if excl else '')
+            f'— layer "{excl}" exposed with layer 0, not aligned' if excl else '')
         self._marks_panel.set_rows([
             [m['id'], m['image_id'],
              f"{m.get('x', 0.0):.3f}", f"{m.get('y', 0.0):.3f}"]
@@ -4722,10 +4706,6 @@ class MainWindow(QMainWindow):
         if not self._state.layers or not self._state.exposures:
             QMessageBox.warning(self, 'Incomplete',
                                 'Define at least one layer and one exposure.')
-            return None
-        err = _combine_error(self._state)
-        if err:
-            QMessageBox.critical(self, 'Cannot combine', err)
             return None
         if not self._check_dies_compliance():
             return None

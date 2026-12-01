@@ -233,11 +233,12 @@ unaligned pass, for the first exposure on a bare wafer. The first layer then can
 a strategy (a binding is dropped, and the hint says which layer is affected). Later layers in
 the same job can still align to the marks.
 
-- The first layer must be unrotated, since layer 0 is. With a rotated first layer the hint
-  says so and Generate refuses: turn the combination off, or reorder the layers.
-- In a rotated set, only the job that holds the first layer (the 0 degree job) combines. The
-  rotated jobs align to the marks already on the wafer and are written with
-  `COMBINE_ZERO_FIRST "N"`.
+- Layer 0 goes into the job that holds the first layer, so it takes that layer's rotation:
+  with the first layer at 15 degrees, the marks go down turned by 15 degrees too, and later
+  15 degree layers find them straight.
+- In a rotated set, only the job that holds the first layer combines (in the example, the 0
+  degree job). The jobs at other angles align to the marks already on the wafer and are
+  written with `COMBINE_ZERO_FIRST "N"`.
 - The marks can also be your own mark images exposed on the first layer, with no generated PM
   at all. The example job does this: its 0 degree job exposes the lens and its mark images
   together on layer 1.
@@ -320,8 +321,13 @@ blue, the mark as it arrives in red, after the fit in green) and lists one line 
 - **dtheta**: its leftover rotation. A mark that was not pre-rotated shows the layer's rotation
   here and fails.
 - **score**: correlation with the PM template, 0 to 1.
-- **source**: `exposed:<image>` (a mark you exposed was found there), `PM@nominal` (an
-  unrotated layer's generated mark), or a reason it failed, such as `no exposed mark @ (x, y)`.
+- **source**: `exposed:<image>` (a mark you exposed was found there), `PM@nominal` (a
+  generated PM mark, checked for a layer at the angle the marks were put down at), or a reason
+  it failed, such as `no exposed mark @ (x, y)`.
+
+The PM template is always horizontal, as the sensor's is. Each mark is turned by the angle it
+was exposed at and then back by the prealigner turn of the layer that looks for it, so only the
+difference between the two angles matters.
 
 A mark passes when dx and dy are within 5 µm, dtheta within 0.5 degrees and the score at least
 0.4. A pre-rotated mark may show dtheta of -0.02 degrees: that is pixel rounding in the
@@ -335,7 +341,10 @@ per angle, run one after another on the same wafer.
 The prealigner turns the wafer by **minus** the layer's rotation. A layer at +15 degrees puts
 its pattern at +15 degrees on the wafer. This was checked on the PAS5500.
 
-An aligned rotated layer looks for its marks after the wafer has turned. So:
+An aligned layer looks for its marks after the wafer has turned, and a mark exposed at angle
+a arrives at the sensor of a layer at angle b turned by a - b. The generated PM marks are put
+down with layer 0, at the first layer's angle, so a layer at that angle finds them straight.
+For a layer at any other angle:
 
 - Marks must be where the turn brings them under the sensor. The generator works this out
   from each mark's position; you give mark positions in wafer coordinates as usual.
@@ -455,7 +464,6 @@ You can write or edit `.asmlj` files with other tools; `patterns` is what the ge
 | Wafer view shows labelled boxes, not geometry | The GDS is still loading, or too dense to draw: the job is unaffected |
 | Batch Control: sigma inner/outer range error | Explicit NA or sigma outside the tool's limits: use Default, or values inside the table in section 7 |
 | An aligned rotated job asks for the COMBI reticle | It was made by a version before 2026-12-01, which combined layer 0 in every rotation: regenerate it |
-| "Cannot combine": layer 0 cannot be combined with a rotated layer | Combine zero + first layer is on and the first layer is rotated: turn it off, or make the first layer unrotated |
 | Correlate Marks: `no exposed mark @ (x, y)` | A rotated layer aligns to a mark, but nothing is exposed where the prealigner turn brings that mark: the mark is missing, or at the wrong position |
 | Correlate Marks: FAIL with dtheta near the layer's rotation | The mark is not pre-rotated |
 | GUI will not start on Windows | Use a python.org Python in a virtual environment (README) |

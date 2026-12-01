@@ -862,20 +862,14 @@ class Wafer:
             job_layers = [Layer.zero(pm, layers[0].illume)] + job_layers
         return job_layers, images, alignments, marks
 
-    def combine_error(self) -> Optional[str]:
-        """Why zero + first cannot be combined, or None.  Layer 0 (the marks) is
-        unrotated, so it can only be exposed together with an unrotated first layer."""
-        if not self.zero_one_combined or not self.layers or not self.layers[0].rotation:
-            return None
-        first = self.layers[0]
-        return (f"Layer 0 (the marks) cannot be combined with layer {first.id}: layer 0 is "
-                f"unrotated and layer {first.id} is at {float(first.rotation)} deg. Turn off "
-                f"\"Combine zero + first layer\" or make the first layer unrotated.")
+    def mark_angle(self) -> float:
+        """The angle the generated PM marks are put down at: layer 0 goes into the
+        first job, the one that holds the first layer, so it takes that layer's
+        rotation (combined with it or not).  A layer finds a PM mark straight only
+        at this angle."""
+        return self.layers[0].rotation if self.layers else 0.0
 
     def write_file(self, file_name: str, write_job: bool = True) -> gdstk.Library:
-        err = self.combine_error()
-        if err:
-            raise ValueError(err)
         self._suppress_combined_first_alignment()
         # Group layers by rotation angle; each unique angle → one job file
         rotation_groups: dict = {}
@@ -990,8 +984,9 @@ class Wafer:
             prealign_method=self.prealign_method,
             wafer_rotation=angle,
             # Fix 9: only the job that holds the wafer's first layer combines it with
-            # layer 0 (aligned layers in that job or not).  A rotated job never holds it,
-            # since a combined first layer is unrotated; combining there made the
+            # layer 0 (aligned layers in that job or not).  The jobs at other angles do
+            # not hold it (the first layer may be rotated: layer 0 then goes down at its
+            # angle, see mark_angle); combining in an aligned rotation job made the
             # stepper ask for the mark plate, expose layer 0 and not align.
             combine_zero_first=combine,
             mark_clear_out=False if alignments else None,
@@ -1306,21 +1301,27 @@ class Wafer:
         # Every exposed image instance's world placement (mm), for locating the
         # real pre-rotated mark.  "PM" is the alignment mark image itself, not a
         # device exposure — skip it.
-        exposed: list = []          # (Point mm, Image)
+        # A layer at angle a puts pattern point p at R(a)p on the wafer, the
+        # field turned by a (fix 8), so a mark exposed there arrives at the
+        # sensor of a layer at theta turned by a - theta: it is correlated as one
+        # exposed unrotated, for a turn of theta - a.
+        exposed: list = []          # (pattern Point, Image, world Point mm, angle a)
         for layer in self.layers:
             for expo in layer.expos:
                 img = expo.image
                 if img.id == "PM" or img.pat is None:
                     continue
                 for pt in img.pat.points:
-                    exposed.append((pt, img))
+                    exposed.append((pt, img, _rot_pt(pt, layer.rotation), layer.rotation))
+        # generated PM marks are put down with layer 0, at the first layer's angle
+        mark_angle = self.mark_angle()
 
         def _nearest(want: "Point"):
             best, bd = None, find_tol_mm
-            for pt, img in exposed:
-                d = math.hypot(pt.x - want.x, pt.y - want.y)
+            for pt, img, world, ang in exposed:
+                d = math.hypot(world.x - want.x, world.y - want.y)
                 if d <= bd:
-                    bd, best = d, (img, pt)
+                    bd, best = d, (img, pt, world, ang)
             return best
 
         def _blank_fit(ref_at=None) -> "_MarkFit":
@@ -1337,7 +1338,8 @@ class Wafer:
                 continue
             theta   = layer.rotation
             wr      = sign * theta
-            rotated = abs(theta) > 1e-6
+            # turned relative to the PM marks: a generated PM mark cannot be found
+            rotated = abs(theta - mark_angle) > 1e-6
 
             # Strategy mark ids that never resolved to a defined mark.
             for mid in getattr(layer.alignment, "missing", []):
@@ -1357,17 +1359,17 @@ class Wafer:
                 want = _rot_pt(mark.loc, -wr)      # where the physical mark must be
                 hit  = _nearest(want)
                 if hit is not None:
-                    cand_img, cand_loc = hit
+                    cand_img, cand_loc, cand_world, cand_ang = hit
                     # Placement error is ANALYTIC: the exposure sits at its
                     # pattern point `cand_loc`, the ideal physical position is
                     # `want` = R(-wr)·mark.loc.  Exact, and independent of the
                     # mark's drawn scale (a hand-drawn PM may be at a different
                     # grating pitch than the generated one).  Correlation still
                     # supplies dθ (orientation) and score (findability).
-                    fit = correlate_mark(cand_img, cand_loc, theta,
+                    fit = correlate_mark(cand_img, cand_loc, theta - cand_ang,
                                          sign=sign, ref_polys=ref_polys, **kw)
-                    err = _rot_pt(Point(cand_loc.x - want.x,
-                                        cand_loc.y - want.y), wr)   # sensor frame, mm
+                    err = _rot_pt(Point(cand_world.x - want.x,
+                                        cand_world.y - want.y), wr)   # sensor frame, mm
                     fit.dx_um, fit.dy_um = err.x * 1000.0, err.y * 1000.0
                     fit.method = "analytic+ncc"
                     source = f"exposed:{cand_img.id}"
@@ -1384,9 +1386,10 @@ class Wafer:
                     fits.append(_blank_fit(ref_at))
                     continue
                 else:
-                    # Non-rotated layer: the defined mark (exposed by layer 0)
-                    # just has to register with an axis-aligned PM.
-                    fit = correlate_mark(mark.i, mark.loc, theta,
+                    # A layer at the PM marks' own angle: the defined mark
+                    # (exposed by layer 0) arrives straight and just has to
+                    # register with the axis-aligned PM.
+                    fit = correlate_mark(mark.i, mark.loc, 0.0,
                                          sign=sign, ref_polys=ref_polys, **kw)
                     source = "PM@nominal"
                 ok = (abs(fit.dx_um) <= pos_tol_um and abs(fit.dy_um) <= pos_tol_um

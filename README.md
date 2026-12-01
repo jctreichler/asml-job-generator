@@ -79,8 +79,9 @@ byte (see Testing). If you made jobs with an earlier version, check them for the
    layer.
 3. **Rotated jobs combined layer 0 in every rotation.** With "Combine zero + first layer" on,
    each aligned rotation job also asked for the mark reticle, exposed layer 0 and did not align.
-   Now only the job that holds the first layer combines, and combining with a rotated first
-   layer is refused (layer 0 is unrotated).
+   Now only the job that holds the first layer combines. The first layer may be rotated:
+   layer 0 then goes down at the same angle, and Correlate Marks judges each layer against the
+   angle its marks were exposed at.
 4. **A strategy whose marks all use custom images crashed** generation ("PM image not
    initialised"). Layer 0's PM image is now made whenever a job needs it.
 5. **Strategy usage (A/N) and the per-layer leveling methods** were saved but never written. They

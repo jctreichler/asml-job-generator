@@ -52,4 +52,15 @@ d["layer_process"] = {"2": {"strategy_id": "cust"}, "3": {"strategy_id": "cust"}
 d["cell"]["combine_zero_first"] = False
 with open(os.path.join(here, "fixes_custom_marks.asmlj"), "w", encoding="utf-8", newline="\n") as fh:
     json.dump(d, fh, indent=1)
-print("wrote tests/fixes.asmlj, tests/fixes_custom_marks.asmlj")
+# fixes_rotated.asmlj: the port's s2 (zero + first combined, later layers aligned to the PM
+# marks) with every layer at 15 deg: layer 0 goes down at 15 deg with the first layer, so
+# the 15 deg aligned layers find the PM marks straight (correlation: PM@nominal, PASS)
+with open(os.path.join(asml, "src/test/resources/scenarios/s2_aligned_combined.asmlj"), encoding="utf-8") as fh:
+    r = json.load(fh)
+for m in r["masks"]:
+    m["gds_file"] = ""
+for l in r["layers"]:
+    l["rotation"] = 15.0
+with open(os.path.join(here, "fixes_rotated.asmlj"), "w", encoding="utf-8", newline="\n") as fh:
+    json.dump(r, fh, indent=1)
+print("wrote tests/fixes.asmlj, tests/fixes_custom_marks.asmlj, tests/fixes_rotated.asmlj")
