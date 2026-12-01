@@ -556,6 +556,12 @@ def _build_pm_cell() -> gdstk.Cell:
 
 PM_RETICLE_ID = "4544020*"          # default: the COMBI marks plate
 
+# Prealigner turn direction: for a layer rotated by theta the prealigner turns the
+# wafer PREALIGNER_SIGN * theta.  Settled on the PAS5500 (lensasi, 2026-11-24 and
+# 2026-12-01: the 15 deg job put the pattern at +15 deg and found its four
+# pre-rotated marks, both with -1).  It used to be a setting (rotated_marks_sign).
+PREALIGNER_SIGN = -1
+
 
 def get_pm_image(reticle_id: str = None) -> "Image":
     """The PM alignment-mark Image, cached in module state.
@@ -772,10 +778,8 @@ class Wafer:
         # It is needed only when an alignment sits on a rotated layer, so
         # write_file() enables it automatically from the layers (see
         # _has_rotated_alignment).  Setting it True here is an explicit
-        # override; the sign is always an explicit choice (prealigner turn
-        # direction) and has no effect unless the mode is on.
+        # override.  The prealigner turns the wafer PREALIGNER_SIGN * rotation.
         self.rotated_marks_mode = False
-        self.rotated_marks_sign = -1      # prealigner turn = sign * layer.rotation
         # Cell settings, written to GENERAL and used for die stepping (fix 1: before,
         # GENERAL always got these defaults and stepping always used CELL_SIZE).
         self.cell_x = self.cell_y = CELL_SIZE / 1000.0     # mm
@@ -806,16 +810,10 @@ class Wafer:
     def set_zero_one_combined(self):
         self.zero_one_combined = True
 
-    def set_rotated_marks_sign(self, sign: int = -1):
-        """Prealigner turn direction for rotated-marks mode (used only when
-        that mode is active)."""
-        self.rotated_marks_sign = sign
-
-    def set_rotated_marks_mode(self, sign: int = -1):
+    def set_rotated_marks_mode(self):
         """Explicitly force the rotated-marks job set on.  Normally not
         needed — write_file() turns it on when a rotated layer aligns."""
         self.rotated_marks_mode = True
-        self.rotated_marks_sign = sign
 
     def _has_rotated_alignment(self) -> bool:
         """True iff some layer both has a non-zero rotation and aligns — the
@@ -1218,7 +1216,7 @@ class Wafer:
         pre-rotated group come in axis-aligned; the wafer and every other
         rotation appear turned.  A group that was NOT pre-rotated shows up
         turned by ``sign * theta`` — the same gap correlate_marks reports."""
-        sign = self.rotated_marks_sign
+        sign = PREALIGNER_SIGN
 
         marks_w = gdstk.Cell("marks_W")
         for layer in self.layers:
@@ -1254,7 +1252,7 @@ class Wafer:
         """For every (rotation, mark) the aligned layers reference, check that
         the mark still registers with the PM template once the wafer is turned
         ``sign * rotation`` on the prealigner.  ``sign`` defaults to
-        ``self.rotated_marks_sign``.
+        ``PREALIGNER_SIGN``; pass another only to test what a wrong sign does.
 
         For each mark the physical mark must sit at ``R(-sign*rotation) .
         mark.loc`` so the prealigner turn lands it under the sensor.  Per mark:
@@ -1281,7 +1279,7 @@ class Wafer:
         """
         import numpy as np
         if sign is None:
-            sign = self.rotated_marks_sign
+            sign = PREALIGNER_SIGN
         self._suppress_combined_first_alignment()
         ref_polys = [np.asarray(p.points, dtype=float)
                      for p in _build_pm_cell().get_polygons()]

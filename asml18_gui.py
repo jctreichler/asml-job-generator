@@ -104,7 +104,7 @@ class AppState:
             cover_mode='W', placement_mode='O', prealign_method='STANDARD',
             combine_zero_first=False, output_name='output',
             pm_reticle='4544020*',
-            rotated_marks=False, rotated_marks_sign=-1,
+            rotated_marks=False,
             dies_x=1, dies_y=1, min_dies=0,
         )
         self.masks:      list[dict] = []
@@ -3062,21 +3062,6 @@ class AlignmentTab(QWidget):
         combine_row.addStretch()
         v.addLayout(combine_row)
 
-        rm_row = QHBoxLayout()
-        rm_row.addWidget(QLabel('Prealigner sign (rotated-mark layers):'))
-        self._rot_sign = QComboBox()
-        self._rot_sign.addItems(['-1', '+1'])
-        self._rot_sign.setToolTip(
-            'Prealigner turn direction for a layer that aligns on a rotated '
-            'field. The rotated-marks job set (unaligned marks job + one lens '
-            'job per rotation + a stepper-frame view per rotation) is emitted '
-            'automatically whenever an alignment sits on a rotated layer, and '
-            'skipped otherwise.')
-        self._rot_sign.currentIndexChanged.connect(self._on_rot_sign_changed)
-        rm_row.addWidget(self._rot_sign)
-        rm_row.addStretch()
-        v.addLayout(rm_row)
-
         marks_box = QGroupBox('Marks')
         self._marks_panel = ListPanel(['Mark ID', 'Image', 'X (mm)', 'Y (mm)'])
         QVBoxLayout(marks_box).addWidget(self._marks_panel)
@@ -3231,10 +3216,6 @@ class AlignmentTab(QWidget):
         self._drop_combined_first_binding()
         self._on_change()
 
-    def _on_rot_sign_changed(self, *_):
-        self._state.cell['rotated_marks_sign'] = int(self._rot_sign.currentText())
-        self._on_change()
-
     def refresh(self):
         self._combine.blockSignals(True)
         self._combine.setChecked(self._state.cell.get('combine_zero_first', False))
@@ -3245,8 +3226,6 @@ class AlignmentTab(QWidget):
         excl = self._combined_first_lid()
         self._combine_hint.setText(
             f'— layer "{excl}" exposed with layer 0, not aligned' if excl else '')
-        self._rot_sign.setCurrentText(
-            str(self._state.cell.get('rotated_marks_sign', -1)))
         self._marks_panel.set_rows([
             [m['id'], m['image_id'],
              f"{m.get('x', 0.0):.3f}", f"{m.get('y', 0.0):.3f}"]
@@ -5063,9 +5042,9 @@ class MainWindow(QMainWindow):
         wafer.pm_reticle = (c.get('pm_reticle') or '').upper() or None
         if s.cell.get('combine_zero_first', False):
             wafer.set_zero_one_combined()
-        # rotated-marks job set turns itself on when a rotated layer aligns;
-        # here we only pass the prealigner sign it will use if it does.
-        wafer.set_rotated_marks_sign(int(s.cell.get('rotated_marks_sign', -1)))
+        # The rotated-marks job set turns itself on when a rotated layer aligns.
+        # The prealigner sign is fixed (asml18.PREALIGNER_SIGN); an old job's
+        # rotated_marks_sign is ignored.
         for lo in layer_objs:
             wafer.add(lo)
         return wafer
