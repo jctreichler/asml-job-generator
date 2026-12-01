@@ -375,8 +375,9 @@ between.
 
 ## 14. Writing a job as a script
 
-`asml18.py` can be used without the GUI. `main()` at the end of the file is a complete example
-(it reads a mask, `ExShanV2.gds`, that is not in this repo: point it at your own). In outline:
+`asml18.py` can be used without the GUI. Run it on its own (`python asml18.py`) and its `main()`
+writes the example below, using `ASMLens.gds` from the repo, as `example_script.txt` and
+`example_script.gds` beside it. In outline:
 
 ```python
 from asml18 import (Point, Distrib, Mask, Image, Expo, Layer, Illume, Alignment, Mark,

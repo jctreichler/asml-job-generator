@@ -8,7 +8,7 @@ preview GDS of the exposed wafer for checking the layout.
 | File | What |
 |---|---|
 | `asml18_gui.py` | The GUI (PyQt6). Start here. |
-| `asml18.py` | The backend: model, job-file writer, preview GDS, mark correlation. Its `main()` shows how to write a job as a script; it reads a mask, `ExShanV2.gds`, that is not in this repo, so point it at your own |
+| `asml18.py` | The backend: model, job-file writer, preview GDS, mark correlation. Run it on its own (`python asml18.py`) and its `main()` writes a job as a script, using `ASMLens.gds`: `example_script.txt` and `.gds` beside it |
 | `lens01c2R15.asmlj` | An example job (a lens exposed at 15° rotations) |
 | `ASMLens.gds`, `UtilCopy.gds` | The reticle layouts the example uses |
 

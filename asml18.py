@@ -1670,111 +1670,47 @@ def _plot_correlation(results: "List[MarkCorr]", fits: list, path: str) -> None:
 
 # ── main ──────────────────────────────────────────────────────────────────────
 def main():
-    dose      = 20.0
-    focus     = 0.0
-    cell_size = 10      # mm – distribution grid spacing
-    array_col = 3
-    array_row = 3
+    """A job written as a script: the example from docs/manual.md, section 14.
 
-    image_size   = Point(10.0,  10.0)
-    image_shift  = Point(-6.0,   6.0)
-    image_shift1 = Point(6, 6)
-    image_shift2 = Point(6,-6)
-    image_shift3 = Point(-6,-6)
-    
-    image_size3  = Point(.8, 1)
+    Uses ASMLens.gds beside this file and writes example_script.txt (the stepper
+    job) and example_script.gds (the preview) next to it.  Layer 1 exposes a 3 x 3
+    array unaligned; layer 2 aligns to four generated PM marks (layer 0, which the
+    generator adds) and exposes one more field.
+    """
+    import os
+    here = os.path.dirname(os.path.abspath(__file__))
 
-    lib1  = read_gds("ExShanV2.gds")
-    cell1 = gdstk.Cell("mask")
-    for poly in _cell(lib1, "mask").get_polygons():
-        cell1.add(gdstk.Polygon(poly.points, layer=poly.layer, datatype=poly.datatype))
+    lib  = read_gds(os.path.join(here, "ASMLens.gds"))        # read in um
+    cell = gdstk.Cell("mask")
+    for p in lib["top"].get_polygons():
+        if p.layer == 2:                         # the layers the reticle was made from
+            cell.add(p)
+    mask = Mask("LENS", "CNF*", cell)            # id, bar code (search pattern), geometry
 
-    m1 = Mask("CNF LEADS",   "CNF*", cell1)
+    die = Image("DIE", mask, Point(10.0, 10.0), Point(-6.0, 6.0))    # size, shift (mm)
+    die.set_pattern(Distrib([Point(x, y) for x in (-10, 0, 10) for y in (-10, 0, 10)]))
+    pads = Image("PADS", mask, Point(5.0, 5.0), Point(6.0, -6.0))
+    pads.set_pattern(Distrib([Point(10.0, 10.0)]))
 
-    iGRIDLABEL = Image("GRIDLABEL",  m1, image_size,  image_shift)
-    iFINETICK = Image("FINETICK",  m1, image_size, image_shift1)
-    iDIELABEL = Image("DIELABEL", m1, image_size, image_shift2)
-    iPIECE1 = Image("PIECE1", m1, Point(.5,.5), Point(-8,-8))
-    iPADS = Image("PADS", m1, image_size3, image_shift3)
-    iLEAD1 = Image("LEAD1", m1, Point(.6,.8), Point(-1,-2))
-    iLEAD2 = Image("LEAD2", m1, Point(.6,.8), Point(-1,-4))
-    iLEAD3 = Image("LEAD3", m1, Point(.6,.8), Point(-1,-6))
-    iLEAD4 = Image("LEAD4", m1, Point(.6,.8), Point(-3,-2))
-    iLEAD5 = Image("LEAD5", m1, Point(.6,.8), Point(-3,-4))
-    iLEAD6 = Image("LEAD6", m1, Point(.6,.8), Point(-3,-6))
+    align  = Alignment.default4()                # four generated PM marks at +-40 mm
+    layer1 = Layer("1", Expo(die, 25.0, 0.0), illume=Illume(Illume.DEFAULT))    # unaligned
+    layer2 = Layer("2", Expo(pads, 30.0, 0.1), align, Illume(Illume.DEFAULT))   # aligned
 
-
-
-    points = []
-    for i in range(array_col):
-        for j in range(array_row):
-            points.append(Point(
-                cell_size * (i - (array_col - 1) / 2),
-                cell_size * (j - (array_row - 1) / 2),
-            ))
-
-    pat = Distrib(points)
-
-    points2 = []
-    for i in range(array_col):
-        for j in range(array_row):
-            points2.append(Point(
-                (cell_size + 0.01) * (i - (array_col - 1) / 2),
-                (cell_size + 0.01) * (j - (array_row - 1) / 2),
-            ))
-  
-    pat2 = Distrib(points2)
-
-    offset = [Point(10,10)]
-
-    iGRIDLABEL.set_pattern(pat)
-    iFINETICK.set_pattern(pat)
-    iDIELABEL.set_pattern(pat2)
-    iPIECE1.set_pattern(Distrib(offset))
-    iPADS.set_pattern(Distrib(offset))
-    iLEAD1.set_pattern(Distrib(offset))
-    iLEAD2.set_pattern(Distrib(offset))
-    iLEAD3.set_pattern(Distrib(offset))
-    iLEAD4.set_pattern(Distrib(offset))
-    iLEAD5.set_pattern(Distrib(offset))
-    iLEAD6.set_pattern(Distrib(offset))
-
-    w         = Wafer()
-    eGRIDLABEL = Expo(iGRIDLABEL, dose, focus)
-    eFINETICK        = Expo(iFINETICK, dose, focus)
-    eDIELABEL = Expo(iDIELABEL, dose, focus)
-    ePIECE1   = Expo(iPIECE1, dose, focus)
-    ePADS     = Expo(iPADS, dose, focus)
-    eLEAD1    = Expo(iLEAD1, dose, focus)
-    eLEAD2    = Expo(iLEAD2, dose, focus)
-    eLEAD3    = Expo(iLEAD3, dose, focus)
-    eLEAD4    = Expo(iLEAD4, dose, focus)
-    eLEAD5    = Expo(iLEAD5, dose, focus)
-    eLEAD6    = Expo(iLEAD6, dose, focus)
-    alignment = Alignment.default4()
-    illume    = Illume.conventional()
-
-    layer1 = Layer("1", eGRIDLABEL, alignment, illume)
-    # layer1.add_expo(eFINETICK) not necessary
-    layer1.add_expo(eDIELABEL)
-    layer1.add_expo(ePIECE1)
-
-    layer2 = Layer("2", ePADS, alignment, illume)
-    layer2.add_expo(eLEAD1)
-    layer2.add_expo(eLEAD2)
-    layer2.add_expo(eLEAD3)
-    layer2.add_expo(eLEAD4)
-    layer2.add_expo(eLEAD5)
-    layer2.add_expo(eLEAD6)
-
+    w = Wafer()                                  # 4 inch
+    w.set_cell(cell_x=22.0, cell_y=22.0, edge_exclusion=1.0,
+               number_dies=(1, 1), min_dies=0)
     w.add(layer1)
     w.add(layer2)
-    w.set_zero_one_combined()
 
-
-    lib = w.write_file("ShanTest")
-    lib.write_gds("ShanTest.gds")
-    print("Done.")
+    out = os.path.join(here, "example_script")
+    cwd = os.getcwd()
+    os.chdir(here)                               # write_file writes into the current folder
+    try:
+        lib = w.write_file("example_script")     # layer 0 (PM marks), layer 1, layer 2
+    finally:
+        os.chdir(cwd)
+    lib.write_gds(out + ".gds")
+    print(f"Wrote {out}.txt and {out}.gds")
 
 
 if __name__ == "__main__":
