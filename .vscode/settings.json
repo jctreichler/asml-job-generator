@@ -5,6 +5,6 @@
   "python-envs.defaultEnvManager": "ms-python.python:system",
   "code-runner.respectShebang": false,
   "code-runner.executorMap": {
-    "python": "$pythonPath -u"
+    "python": "$pythonPath -u \"$fullFileName\""
   }
 }
