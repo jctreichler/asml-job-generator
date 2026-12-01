@@ -165,8 +165,9 @@ or below it, so a job and its masks can be moved together.
 
 **Copy** duplicates an image (useful for the same field at a different shift).
 
-Images on one reticle need at least 0.75 mm between them at wafer scale (3 mm on the reticle),
-so the blades can sit in the chrome between them.
+Leave about 0.75 mm between images on one reticle at wafer scale (3 mm on the reticle), so the
+blades can sit in the chrome between them. The stepper does not enforce this: images can be
+closer if you choose, but then parts of the neighbouring images print at the edges of the field.
 
 ## 6. Pattern tab: where images go
 
