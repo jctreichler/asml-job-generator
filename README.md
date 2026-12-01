@@ -112,3 +112,8 @@ port checked out and built, so they are for its maintainer; see the scripts' hea
 The job editor on the tool limits annular sigma outer by NA: 0.302-0.900 at NA 0.57, narrowing
 at lower NA (0.370-0.900 at NA 0.40) and at higher NA (0.302-0.814 at NA 0.63). Values outside
 are rejected.
+
+## License
+
+Apache License 2.0: see [LICENSE](LICENSE) and [NOTICE](NOTICE). You may use, copy, modify and
+share it, including in other products; keep the notices and mark the files you change.
