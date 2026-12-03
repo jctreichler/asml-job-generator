@@ -209,7 +209,7 @@ The counter below shows how many points the image has.
 | Layer ID | Your name for the layer (not "0", see section 2) |
 | Rotation (degrees) | Wafer rotation for this layer (section 12) |
 | NA | Numerical aperture |
-| sigma inner, sigma outer | Illumination fill. Inner 0 for conventional |
+| sigma inner, sigma outer | Illumination fill. Inner is not used (or written) for conventional |
 | Illumination | Conventional, Annular, Quadrupole, or **Default** |
 
 **Default** writes NA and sigmas as -1: the stepper uses its own setting, which you can see and

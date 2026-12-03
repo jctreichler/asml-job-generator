@@ -417,11 +417,13 @@ class Illume:
 
         DEFAULT illumination is written as -1 / -1 / -1 (the stepper takes the
         settings from the reticle).  Every other mode writes its actual NA and
-        sigmas, and SIGMA_INNER is always emitted between NA and SIGMA_OUTER
-        (0.000000 for conventional).
+        sigmas.  Conventional has no SIGMA_INNER line (None): the PAS5500 took
+        SIGMA_INNER 0 as annular.
         """
         if self.illume_type == Illume.DEFAULT:
             return -1.0, -1.0, -1.0
+        if self.illume_type == Illume.CONVENTIONAL:
+            return float(self.na), None, float(self.sigout)
         return float(self.na), float(self.sigin), float(self.sigout)
 
 
